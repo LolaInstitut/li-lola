@@ -1,168 +1,90 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import InputControl from "../InputControl/InputControl";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth, db } from "../../firebaseConfig";
 import { doc, setDoc } from "firebase/firestore";
-import styles from "./Signup.module.css";
+import { auth, db } from "../../firebaseConfig";
+import { errorText, useAuth } from "../../lib/auth";
+import { Field, Message } from "../Layout/ui";
 
 function Signup() {
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
   const [values, setValues] = useState({
-    name: "",
-    lastname: "",
-    email: "",
-    password: "",
-    phone: "",
-    company: "",
-    position: "",
+    name: "", lastname: "", email: "", password: "", phone: "", company: "", position: "",
+  });
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const bind = (key) => ({
+    required: true,
+    value: values[key],
+    onChange: (e) => setValues((v) => ({ ...v, [key]: e.target.value })),
   });
 
-  const [errorMsg, setErrorMsg] = useState("");
-  const [submitButtonDisabled, setSubmitButtonDisabled] = useState(false);
-  const [passwordVisible, setPasswordVisible] = useState(false);
-
-  const handleSubmissions = () => {
-    if (
-      !values.name ||
-      !values.lastname ||
-      !values.email ||
-      !values.password ||
-      !values.phone ||
-      !values.company ||
-      !values.position
-    ) {
-      setErrorMsg("Fill all fields");
-      return;
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      // Лозинку чува само Firebase Auth. Никада је не уписивати у Firestore.
+      const { password, ...profile } = values;
+      profile.email = profile.email.trim();
+      const { user } = await createUserWithEmailAndPassword(auth, profile.email, password);
+      await updateProfile(user, { displayName: `${profile.name} ${profile.lastname}` });
+      await setDoc(doc(db, "users", user.uid), profile);
+      await refreshProfile();
+      navigate("/", { replace: true });
+    } catch (err) {
+      console.error(err);
+      setError(errorText(err, "Регистрација није успела. Покушајте поново."));
+      setBusy(false);
     }
-    setErrorMsg("");
-    setSubmitButtonDisabled(true);
-
-    createUserWithEmailAndPassword(auth, values.email, values.password)
-      .then(async (res) => {
-        const user = res.user;
-        await updateProfile(user, {
-          displayName: values.name,
-          displayLastname: values.lastname,
-          displayEmail: values.email,
-          displayPassword: values.password,
-          displayPhone: values.phone,
-          displayCompany: values.company,
-          displayPosition: values.position,
-        });
-        // Add user data to Firestore
-        await setDoc(doc(db, "users", user.uid), {
-          name: values.name,
-          lastname: values.lastname,
-          email: values.email,
-          password: values.password,
-          phone: values.phone,
-          company: values.company,
-          position: values.position,
-        });
-        navigate("/");
-      })
-      .catch((err) => {
-        setErrorMsg(err.message);
-      })
-      .finally(() => {
-        setSubmitButtonDisabled(false);
-      });
   };
 
   return (
-    <div
-      className={`${styles.container} ${
-        document.body.classList.contains("dark-mode") ? styles["dark-mode"] : ""
-      }`}
-    >
-      <div className={styles.filtersSidebar}>
-        <div className={styles["admin-sidebar-menu"]}>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={handleSubmissions}
-            disabled={submitButtonDisabled}
-          >
-            📝 Registruj se
-          </button>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={() => setPasswordVisible(!passwordVisible)}
-          >
-            👁️ Prikaži lozinku
-          </button>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={() => navigate(-1)}
-          >
-            ⬅️ Vrati na prethodnu stranu
-          </button>
-        </div>
-      </div>
-
-      <div className={styles.mainContent}>
-        <div className={styles["admin-welcome"]}>
-          <h2>Registracija</h2>
-          <p>Unesite svoje podatke za registraciju.</p>
-        </div>
-        <div className={styles.activeView}>
-          <div className={styles.innerBox}>
-            <InputControl
-              label="Ime"
-              placeholder="Unesite vaše ime..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, name: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Prezime"
-              placeholder="Unesite vaše prezime..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, lastname: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Email"
-              placeholder="Unesite vašu email adresu..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, email: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Lozinka"
-              type={passwordVisible ? "text" : "password"}
-              placeholder="Unesite vašu lozinku..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, password: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Telefon"
-              placeholder="Unesite vaš telefon..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, phone: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Kompanija"
-              placeholder="Unesite naziv kompanije..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, company: event.target.value }))
-              }
-            />
-            <InputControl
-              label="Pozicija"
-              placeholder="Unesite vašu poziciju u kompaniji..."
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, position: event.target.value }))
-              }
-            />
-            <div className={styles.footer}>
-              <p className={styles.errorMsg}>{errorMsg}</p>
+    <div className="content content--form">
+      <h1 className="title">Регистрација</h1>
+      <form onSubmit={submit}>
+        <section className="block block--form">
+          <h2>Налог</h2>
+          <div className="fields">
+            <Field label="Имејл" type="email" autoComplete="username" {...bind("email")} />
+            <div>
+              <Field
+                label="Лозинка"
+                type={visible ? "text" : "password"}
+                autoComplete="new-password"
+                minLength={6}
+                hint="Најмање 6 знакова."
+                {...bind("password")}
+              />
+              <button type="button" className="textbtn" onClick={() => setVisible(!visible)}>
+                {visible ? "Сакриј лозинку" : "Прикажи лозинку"}
+              </button>
             </div>
           </div>
+        </section>
+        <section className="block block--form">
+          <h2>Лични подаци</h2>
+          <div className="fields">
+            <Field label="Име" autoComplete="given-name" {...bind("name")} />
+            <Field label="Презиме" autoComplete="family-name" {...bind("lastname")} />
+            <Field label="Телефон" type="tel" autoComplete="tel" {...bind("phone")} />
+            <Field label="Компанија" autoComplete="organization" {...bind("company")} />
+            <Field label="Позиција" autoComplete="organization-title" {...bind("position")} />
+          </div>
+        </section>
+        <Message>{error}</Message>
+        <div className="actions actions--end">
+          <button type="submit" className="btn" disabled={busy}>
+            Региструј се
+          </button>
+          <Link to="/login" className="btn btn--line">
+            Већ имам налог
+          </Link>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

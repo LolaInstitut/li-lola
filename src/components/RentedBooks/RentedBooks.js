@@ -1,187 +1,147 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { auth, db } from "../../firebaseConfig";
-import { collection, query, where, getDocs, doc, updateDoc, getDoc } from "firebase/firestore";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import styles from "./RentedBooks.module.css";
+import { Link, useSearchParams } from "react-router-dom";
+import { errorText, useAuth } from "../../lib/auth";
+import { rentalPlace } from "../../lib/catalog";
+import { allRentals, dueDate, formatDate, isLate, returnRental, userRentals, withPeople } from "../../lib/rentals";
+import { Confirm, Loader, Message } from "../Layout/ui";
+
+const VIEWS = [
+  { id: "", label: "Моје" },
+  { id: "sve", label: "Све" },
+  { id: "kasne", label: "Касне" },
+];
 
 function RentedBooks() {
-  const [user, setUser] = useState(null);
-  const [userName, setUserName] = useState("Korisnik");
-  const [rentals, setRentals] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("darkMode") === "true";
-  });
-  const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const view = isAdmin ? params.get("prikaz") || "" : "";
+  const everyone = view !== "";
+  const [rentals, setRentals] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-        try {
-          const userDoc = await getDoc(doc(db, "users", currentUser.uid));
-          if (userDoc.exists()) {
-            const userData = userDoc.data();
-            setUserName(userData.name || currentUser.email.split("@")[0] || "Korisnik");
-          }
-          const rentalsQuery = query(
-            collection(db, "rentals"),
-            where("userId", "==", currentUser.uid),
-            where("status", "==", "active")
-          );
-          const querySnapshot = await getDocs(rentalsQuery);
-          const rentalsList = querySnapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          }));
-          setRentals(rentalsList);
-        } catch (error) {
-          console.error("Error fetching rentals: ", error);
-          setErrorMsg("Greška prilikom učitavanja iznajmljenih knjiga.");
-        } finally {
-          setIsLoading(false);
-        }
-      } else {
-        navigate("/login");
+    let mounted = true;
+    setRentals(null);
+    setMessage(null);
+    (everyone ? allRentals().then(withPeople) : userRentals(user.uid)).then(
+      (list) => mounted && setRentals(list.sort((a, b) => (dueDate(a) || 0) - (dueDate(b) || 0))),
+      (e) => {
+        console.error(e);
+        if (mounted) setMessage({ type: "error", text: errorText(e, "Позајмице нису учитане. Освежите страницу.") });
       }
-    });
-
-    return () => unsubscribe();
-  }, [navigate]);
-
-  useEffect(() => {
-    if (darkMode) {
-      document.body.classList.add("dark-mode");
-      localStorage.setItem("darkMode", "true");
-    } else {
-      document.body.classList.remove("dark-mode");
-      localStorage.setItem("darkMode", "false");
-    }
-  }, [darkMode]);
-
-  const handleBack = () => {
-    navigate("/");
-  };
-
-  const handleReturnBook = async (rentalId, bookTitle) => {
-    if (!window.confirm(`Da li ste sigurni da želite da vratite knjigu "${bookTitle}"?`)) {
-      return;
-    }
-
-    try {
-      await updateDoc(doc(db, "rentals", rentalId), {
-        status: "returned",
-        returnDate: new Date(),
-      });
-      setRentals((prevRentals) => prevRentals.filter((rental) => rental.id !== rentalId));
-      setSuccessMsg(`Knjiga "${bookTitle}" je uspešno vraćena.`);
-      setTimeout(() => setSuccessMsg(""), 3000);
-    } catch (error) {
-      console.error("Error returning book: ", error);
-      setErrorMsg("Greška prilikom vraćanja knjige.");
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className={styles.loaderContainer}>
-        <div className={styles.dancingLetters}>
-          {"LOLA Institut".split("").map((letter, index) => (
-            <span
-              key={index}
-              className={styles.letter}
-              style={{ animationDelay: `${index * 0.15}s` }}
-            >
-              {letter === " " ? "\u00A0" : letter}
-            </span>
-          ))}
-        </div>
-      </div>
     );
-  }
+    return () => {
+      mounted = false;
+    };
+  }, [user.uid, everyone]);
+
+  const handleReturn = async () => {
+    setBusy(true);
+    try {
+      await returnRental(selected.id);
+      setRentals((list) => list.filter((r) => r.id !== selected.id));
+      setMessage({ type: "ok", text: `Књига „${selected.bookTitle}“ је враћена.` });
+    } catch (e) {
+      console.error(e);
+      setMessage({ type: "error", text: errorText(e, "Враћање није сачувано. Покушајте поново.") });
+    } finally {
+      setBusy(false);
+      setSelected(null);
+    }
+  };
+
+  const shown = rentals && (view === "kasne" ? rentals.filter((r) => isLate(r)) : rentals);
+  const empty = { "": "Немате позајмљених књига", sve: "Нема активних позајмица", kasne: "Нико не касни са враћањем" }[view];
 
   return (
-    <div className={`${styles.container} ${darkMode ? styles["dark-mode"] : ""}`}>
-      {/* Sidebar */}
-      <div className={styles.filtersSidebar}>
-        <img
-          src="/logo.png"
-          alt="LOLA Institut Logo"
-          className={styles.logo}
-        />
-        <div className={styles["admin-sidebar-menu"]}>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={handleBack}
-          >
-            ⬅️ Vrati na prethodnu stranu
-          </button>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={() => setDarkMode(!darkMode)}
-          >
-            🌗 {darkMode ? "Svetli mod" : "Tamni mod"}
-          </button>
+    <div className="content">
+      <h1 className="title">{isAdmin ? "Позајмице" : "Моје позајмице"}</h1>
+      {isAdmin && (
+        <div className="tabs tabs--page">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              className={v.id === view ? "tab is-active" : "tab"}
+              aria-pressed={v.id === view}
+              onClick={() => setParams(v.id ? { prikaz: v.id } : {}, { replace: true })}
+            >
+              {v.label}
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* Main Content */}
-      <div className={styles.mainContent}>
-        <div className={styles["admin-welcome"]}>
-          <h2>Lista iznajmljenih knjiga</h2>
-          <p>Pregled knjiga koje ste iznajmili.</p>
-        </div>
-        <div className={styles.activeView}>
-          {errorMsg && <p className={styles.errorMsg}>{errorMsg}</p>}
-          {successMsg && <p className={styles.successMsg}>{successMsg}</p>}
-          {rentals.length > 0 ? (
-            <table className={styles.booksTable}>
-              <thead>
-                <tr>
-                  <th>Naslov knjige</th>
-                  <th>Datum iznajmljivanja</th>
-                  <th>Trajanje (dani)</th>
-                  <th>Lokacija</th>
-                  <th>Vrati knjigu</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rentals.map((rental) => (
-                  <tr key={rental.id}>
-                    <td data-label="Naslov knjige">
-                      <a href={`/book/${rental.bookId}`}>{rental.bookTitle}</a>
-                    </td>
-                    <td data-label="Datum iznajmljivanja">
-                      {rental.rentalDate
-                        ? new Date(rental.rentalDate.toDate()).toLocaleDateString("sr-RS")
-                        : "N/A"}
-                    </td>
-                    <td data-label="Trajanje">{rental.durationDays}</td>
-                    <td data-label="Lokacija">
-                      {rental.isOutside
-                        ? "Izneto van zgrade"
-                        : `Kancelarija ${rental.officeNumber}`}
-                    </td>
-                    <td data-label="Vrati knjigu">
-                      <button
-                        className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-                        onClick={() => handleReturnBook(rental.id, rental.bookTitle)}
-                      >
-                        📚 Vrati
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p>Nemate iznajmljenih knjiga.</p>
+      )}
+      {message && <Message type={message.type}>{message.text}</Message>}
+      {!shown && !message && <Loader />}
+      {shown && shown.length === 0 && (
+        <div className="empty">
+          <h2>{empty}</h2>
+          {!everyone && (
+            <>
+              <p>Књигу можете позајмити са њене странице у каталогу.</p>
+              <Link to="/" className="btn">
+                Отвори каталог
+              </Link>
+            </>
           )}
         </div>
-      </div>
+      )}
+      {shown && shown.length > 0 && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Књига</th>
+                {everyone && <th>Корисник</th>}
+                <th>Узета</th>
+                <th>Рок</th>
+                <th>Локација</th>
+                <th>
+                  <span className="sr-only">Радња</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <Link to={`/book/${r.bookId}`}>{r.bookTitle}</Link>
+                  </td>
+                  {everyone && <td data-label="Корисник">{r.person}</td>}
+                  <td data-label="Узета">{formatDate(r.rentalDate?.toDate?.())}</td>
+                  <td data-label="Рок">
+                    {formatDate(dueDate(r))}
+                    {isLate(r) && <strong className="late">Рок је истекао</strong>}
+                  </td>
+                  <td data-label="Локација">{rentalPlace(r)}</td>
+                  <td>
+                    <button type="button" className="btn btn--line" aria-label={`Врати: ${r.bookTitle}`} onClick={() => setSelected(r)}>
+                      Врати
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Confirm
+        open={!!selected}
+        title="Враћање књиге"
+        text={
+          selected
+            ? everyone
+              ? `Потврдите да је „${selected.bookTitle}“ враћена (${selected.person}).`
+              : `Потврдите да сте вратили „${selected.bookTitle}“ на место.`
+            : ""
+        }
+        action="Књига је враћена"
+        busy={busy}
+        onConfirm={handleReturn}
+        onCancel={() => setSelected(null)}
+      />
     </div>
   );
 }

@@ -1,145 +1,77 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { getAuth, onAuthStateChanged } from "firebase/auth";
+import { Link } from "react-router-dom";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../../firebaseConfig";
-import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import styles from "./UserBooks.module.css";
+import { useAuth } from "../../lib/auth";
+import { authorsOf, label, sortBooks, typeOf } from "../../lib/catalog";
+import { Loader, Message } from "../Layout/ui";
 
 function UserBooks() {
-  const [user, setUser] = useState(null);
-  const [userName, setUserName] = useState("Korisnik");
-  const [books, setBooks] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const navigate = useNavigate();
-  const auth = getAuth();
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("darkMode") === "true";
-  });
+  const { user } = useAuth();
+  const [books, setBooks] = useState(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-        try {
-          const userDoc = await getDoc(doc(db, "users", currentUser.uid));
-          if (userDoc.exists()) {
-            const userData = userDoc.data();
-            setUserName(userData.name || currentUser.email.split("@")[0] || "Korisnik");
-          }
-          const q = query(
-            collection(db, "books"),
-            where("userId", "==", currentUser.uid)
-          );
-          const querySnapshot = await getDocs(q);
-          const userBooks = querySnapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          }));
-          setBooks(userBooks);
-        } catch (error) {
-          console.error("Error fetching user books:", error);
-        }
-      } else {
-        navigate("/login");
+    let active = true;
+    getDocs(query(collection(db, "books"), where("userId", "==", user.uid))).then(
+      (snap) => active && setBooks(sortBooks(snap.docs.map((d) => ({ ...d.data(), id: d.id })))),
+      (e) => {
+        console.error(e);
+        if (active) setFailed(true);
       }
-      setIsLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, [navigate, auth]);
-
-  useEffect(() => {
-    if (darkMode) {
-      document.body.classList.add("dark-mode");
-      localStorage.setItem("darkMode", "true");
-    } else {
-      document.body.classList.remove("dark-mode");
-      localStorage.setItem("darkMode", "false");
-    }
-  }, [darkMode]);
-
-  if (isLoading) {
-    return (
-      <div className={styles.loaderContainer}>
-        <div className={styles.dancingLetters}>
-          {"LOLA Institut".split("").map((letter, index) => (
-            <span
-              key={index}
-              className={styles.letter}
-              style={{ animationDelay: `${index * 0.15}s` }}
-            >
-              {letter === " " ? "\u00A0" : letter}
-            </span>
-          ))}
-        </div>
-      </div>
     );
-  }
+    return () => {
+      active = false;
+    };
+  }, [user.uid]);
 
   return (
-    <div className={`${styles.container} ${darkMode ? styles["dark-mode"] : ""}`}>
-      {/* Sidebar */}
-      <div className={styles.filtersSidebar}>
-        <img
-          src="/logo.png"
-          alt="LOLA Institut Logo"
-          className={styles.logo}
-        />
-        <div className={styles["admin-sidebar-menu"]}>
-          <button
-            onClick={() => navigate("/profile")}
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-          >
-            🔐 Profil
-          </button>
-          <button
-            onClick={() => navigate("/")}
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-          >
-            ⬅️ Vrati na prethodnu stranu
-          </button>
-          <button
-            className={`${styles["admin-sidebar-btn"]} ${styles["organization-btn"]}`}
-            onClick={() => setDarkMode(!darkMode)}
-          >
-            🌗 {darkMode ? "Svetli mod" : "Tamni mod"}
-          </button>
+    <div className="content">
+      <h1 className="title">Моји уноси</h1>
+      {failed && <Message>Уноси нису учитани. Освежите страницу.</Message>}
+      {!books && !failed && <Loader />}
+      {books && books.length === 0 && (
+        <div className="empty">
+          <h2>Још нисте унели ниједну публикацију</h2>
+          <Link to="/addbook" className="btn">
+            Унеси публикацију
+          </Link>
         </div>
-      </div>
-
-      {/* Main Content */}
-      <div className={styles.mainContent}>
-        <div className={styles["admin-welcome"]}>
-          <h2>Pregledaj svoje knjige</h2>
+      )}
+      {books && books.length > 0 && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Наслов</th>
+                <th>Аутор</th>
+                <th>Тип</th>
+                <th>Инв. број</th>
+                <th>
+                  <span className="sr-only">Радња</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {books.map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    <Link to={`/book/${b.id}`}>{b.title}</Link>
+                  </td>
+                  <td data-label="Аутор">{authorsOf(b).join(", ")}</td>
+                  <td data-label="Тип">{label(typeOf(b))}</td>
+                  <td data-label="Инв. број">{b.inventoryNumber}</td>
+                  <td>
+                    <Link to={`/edit-book/${b.id}`} className="textbtn" aria-label={`Измени: ${b.title}`}>
+                      Измени
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div className={styles.activeView}>
-          <div className={styles.booksList}>
-            {books.length === 0 ? (
-              <div>Nema dodatih knjiga.</div>
-            ) : (
-              <table className={styles.booksTable}>
-                <thead>
-                  <tr>
-                    <th>Book Title</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {books.map((book) => (
-                    <tr key={book.id}>
-                      <td>
-                        <Link to={`/book/${book.id}`} className={styles.bookTitleLink}>
-                          {book.title}
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

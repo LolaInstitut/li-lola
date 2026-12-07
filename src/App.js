@@ -1,55 +1,48 @@
-import "./App.css";
-import React, { useEffect, useState } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import React from "react";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, RequireAuth } from "./lib/auth";
+import { RequestsProvider } from "./lib/requests";
+import Layout from "./components/Layout/Layout";
 import Login from "./components/Login/Login";
 import Signup from "./components/Signup/Signup";
 import Home from "./components/Home/Home";
 import Book from "./components/Book/Book";
 import BookBook from "./components/BookBook/BookBook";
-import { getAuth } from "firebase/auth";
 import Logout from "./components/Logout/Logout";
 import Profile from "./components/Profile/Profile";
 import AddBook from "./components/AddBook/AddBook";
 import EditBook from "./components/EditBook/EditBook";
 import UserBooks from "./components/UserBooks/UserBooks";
-import DeleteBook from "./components/DeleteBook/DeleteBook";
+import Requests from "./components/Requests/Requests";
 import RentedBooks from "./components/RentedBooks/RentedBooks";
 
-const App = () => {
-  const [userName, setUserName] = useState("");
-  const auth = getAuth();
+const secured = (element) => <RequireAuth>{element}</RequireAuth>;
 
-  useEffect(() => {
-    auth.onAuthStateChanged((user) => {
-      if (user) {
-        setUserName(user.displayName || user.email.split("@")[0]);
-      } else {
-        setUserName("");
-      }
-    });
-  }, [auth]);
-
-  return (
-    <div className="App">
+const App = () => (
+  <AuthProvider>
+    <RequestsProvider>
       <Router>
         <Routes>
-          <Route path="/" element={<Home name={userName} />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/home" element={<Home name={userName} />} />
-          <Route path="/logout" element={<Logout />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/addbook" element={<AddBook />} />
-          <Route path="/edit-book/:bookId" element={<EditBook />} />
-          <Route path="/userbook" element={<UserBooks />} />
-          <Route path="/book/:bookId" element={<Book />} />
-          <Route path="/delete-book/:bookId" element={<DeleteBook />} />
-          <Route path="/bookbook/:bookId?" element={<BookBook />} />
-          <Route path="/rented-books" element={<RentedBooks />} />
+          <Route element={<Layout />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/home" element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/logout" element={<Logout />} />
+            <Route path="/book/:bookId" element={<Book />} />
+            <Route path="/profile" element={secured(<Profile />)} />
+            <Route path="/addbook" element={secured(<AddBook />)} />
+            <Route path="/edit-book/:bookId" element={secured(<EditBook />)} />
+            <Route path="/userbook" element={secured(<UserBooks />)} />
+            <Route path="/requests" element={secured(<Requests />)} />
+            <Route path="/bookbook/:bookId?" element={secured(<BookBook />)} />
+            <Route path="/rented-books" element={secured(<RentedBooks />)} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
         </Routes>
       </Router>
-    </div>
-  );
-};
+    </RequestsProvider>
+  </AuthProvider>
+);
 
 export default App;
