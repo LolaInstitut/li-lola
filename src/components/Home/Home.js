@@ -4,6 +4,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { errorText, useAuth } from "../../lib/auth";
 import { useBooks } from "../../lib/books";
 import { freeCopies, useRentedCounts } from "../../lib/rentals";
+import { exportCatalog } from "../../lib/excel";
 import { deleteBook } from "../../lib/requests";
 import { fold, plural } from "../../lib/text";
 import {
@@ -39,6 +40,7 @@ function Home() {
   const [params, setParams] = useSearchParams();
   const [toDelete, setToDelete] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState(null);
 
   // Избор се чува у адреси, па остаје исти после повратка са књиге.
@@ -102,6 +104,20 @@ function Home() {
   });
 
   const hasFilters = [...params.keys()].some((k) => k !== "n");
+
+  // Извози све приказане резултате; без филтера је то цео каталог.
+  const handleExport = async () => {
+    setExporting(true);
+    setMessage(null);
+    try {
+      await exportCatalog(results);
+    } catch (e) {
+      console.error(e);
+      setMessage({ type: "error", text: errorText(e, "Excel датотека није направљена. Покушајте поново.") });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const handleDelete = async () => {
     setBusy(true);
@@ -210,11 +226,18 @@ function Home() {
               <span aria-live="polite">
                 {results.length} {plural(results.length, "публикација", "публикације", "публикација")}
               </span>
-              {hasFilters && (
-                <button type="button" className="textbtn" onClick={() => setParams({}, { replace: true })}>
-                  Поништи филтере
-                </button>
-              )}
+              <span className="catalog__tools">
+                {hasFilters && (
+                  <button type="button" className="textbtn" onClick={() => setParams({}, { replace: true })}>
+                    Поништи филтере
+                  </button>
+                )}
+                {isAdmin && results.length > 0 && (
+                  <button type="button" className="textbtn" disabled={exporting} onClick={handleExport}>
+                    {exporting ? "Припремам Excel" : "Извези у Excel"}
+                  </button>
+                )}
+              </span>
             </div>
 
             {sections.map((s) => (

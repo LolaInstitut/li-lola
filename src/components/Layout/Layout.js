@@ -48,7 +48,7 @@ function Layout() {
             key={to}
             to={to}
             className={({ isActive }) =>
-              (to === "/" ? inCatalog : isActive) ? "rail__link is-active" : "rail__link"
+              (to === "/" ? inCatalog : isActive || (to === "/userbook" && pathname === "/incomplete")) ? "rail__link is-active" : "rail__link"
             }
           >
             <Icon size={22} strokeWidth={1.5} aria-hidden="true" />

@@ -14,6 +14,7 @@ import AddBook from "./components/AddBook/AddBook";
 import EditBook from "./components/EditBook/EditBook";
 import UserBooks from "./components/UserBooks/UserBooks";
 import Requests from "./components/Requests/Requests";
+import Incomplete from "./components/Incomplete/Incomplete";
 import RentedBooks from "./components/RentedBooks/RentedBooks";
 
 const secured = (element) => <RequireAuth>{element}</RequireAuth>;
@@ -34,6 +35,7 @@ const App = () => (
             <Route path="/addbook" element={secured(<AddBook />)} />
             <Route path="/edit-book/:bookId" element={secured(<EditBook />)} />
             <Route path="/userbook" element={secured(<UserBooks />)} />
+            <Route path="/incomplete" element={secured(<Incomplete />)} />
             <Route path="/requests" element={secured(<Requests />)} />
             <Route path="/bookbook/:bookId?" element={secured(<BookBook />)} />
             <Route path="/rented-books" element={secured(<RentedBooks />)} />

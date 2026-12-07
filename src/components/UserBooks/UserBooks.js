@@ -5,6 +5,7 @@ import { db } from "../../firebaseConfig";
 import { useAuth } from "../../lib/auth";
 import { authorsOf, label, sortBooks, typeOf } from "../../lib/catalog";
 import { Loader, Message } from "../Layout/ui";
+import EntryTabs from "./EntryTabs";
 
 function UserBooks() {
   const { user } = useAuth();
@@ -28,6 +29,7 @@ function UserBooks() {
   return (
     <div className="content">
       <h1 className="title">Моји уноси</h1>
+      <EntryTabs />
       {failed && <Message>Уноси нису учитани. Освежите страницу.</Message>}
       {!books && !failed && <Loader />}
       {books && books.length === 0 && (

@@ -431,6 +431,25 @@ body.dark-mode .logo { background: #fff; }
 .request__text .request__status { color: var(--ink); font-weight: 500; }
 .request__text .request__status--rejected { color: var(--error); }
 
+/* Допуна више записа одједном */
+.bulk__views { display: flex; gap: 6px; margin-bottom: 16px; }
+.bulk__views .facet__item { width: auto; }
+.bulk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 28px; padding: 18px 20px; background: var(--soft); }
+.bulk__search { flex: 0 1 240px; }
+.bulk .chips { flex: 1 1 380px; margin-bottom: -8px; }
+.bulk .chips span { background: var(--paper); }
+.bulk .chips input:checked + span { background: var(--fill); }
+.bulk__note { flex: 1 1 320px; align-self: center; font-size: 14px; color: var(--ink-2); }
+.bulk__all { padding: 6px 0; color: var(--ink-2); }
+.bulk__row { display: flex; align-items: center; gap: 10px 24px; padding: 6px 0; border-top: 1px solid var(--line); }
+.bulk__row > .check, .bulk__row > strong { flex: 1 1 0; min-width: 0; }
+.bulk__row strong { font: 500 16px/1.3 var(--cond); overflow-wrap: anywhere; }
+.bulk__row small { display: block; font-size: 14px; color: var(--ink-3); }
+.bulk__row > input { flex: 0 1 360px; min-width: 0; min-height: 42px; padding: 8px 11px; border: 1px solid var(--line-2); background: var(--paper); }
+.check input { flex: none; }
+.linkbtn { padding: 0; border: 0; background: none; }
+.catalog__tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 20px; }
+
 /* Табеле */
 .table-wrap { position: relative; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; }
@@ -448,7 +467,7 @@ body.dark-mode .logo { background: #fff; }
 
 /* Таблет и телефон: додир уместо миша */
 @media (max-width: 1100px), (pointer: coarse) {
-  .field input, .field select, .field textarea, .people input { min-height: 46px; font-size: 16px; }
+  .field input, .field select, .field textarea, .people input, .bulk__row > input { min-height: 46px; font-size: 16px; }
   .people .iconbtn { width: 46px; height: 46px; }
   .facet__item, .tab, .chips span, .topbar__user a { min-height: 44px; }
   .letters button { height: 44px; }
@@ -513,6 +532,13 @@ body.dark-mode .logo { background: #fff; }
   .book-row > a { gap: 12px; }
   .book-row__admin { display: none; } /* исте радње су на страници књиге */
   .catalog__more, .actions--end .btn { width: 100%; }
+
+  .bulk { padding: 16px; }
+  .bulk__search, .bulk .btn { flex: 1 1 100%; }
+  .bulk .chips { flex-basis: 100%; }
+  .bulk__row { flex-wrap: wrap; }
+  .bulk__row > strong { flex: 1 1 60%; padding-top: 6px; }
+  .bulk__row > input { order: 1; flex: 1 1 100%; margin-bottom: 8px; }
 
   /* Табеле постају картице */
   .table thead { display: none; }
